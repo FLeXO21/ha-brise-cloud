@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BRISE Cloud (experimenteel)",
+        "description": "Log één keer in op je BRISE-account; alle gekoppelde luchtreinigers worden automatisch toegevoegd.",
+        "data": {
+          "account_id": "BRISE account-ID of e-mailadres",
+          "password": "BRISE-wachtwoord",
+          "force_login": "Forceer login (Android-standaard; kan je telefoonsessie beïnvloeden)"
+        }
+      }
+    },
+    "error": {
+      "no_devices": "Geen gekoppelde apparaten gevonden in dit BRISE-account",
+      "invalid_auth": "BRISE-login niet geaccepteerd",
+      "cannot_connect": "Kan wel contact leggen maar de BRISE-login of apparaatlijst werkt nog niet; controleer de Home Assistant-logboeken",
+      "gsu_unavailable": "De BRISE GSU-configuratieserver is niet bereikbaar",
+      "gsu_invalid_reply": "De BRISE GSU-configuratieserver gaf een onbekend antwoord",
+      "gsu_no_suggestion": "GSU gaf geen unieke of aanbevolen SPU-server terug",
+      "gsu_untrusted_host": "GSU verwees naar een niet-herkende host; de login is uit veiligheid afgebroken",
+      "gsu_no_https": "GSU leverde geen bruikbare beveiligde HTTPS-server op",
+      "login_failed": "BRISE-cloudlogin mislukt; bekijk in de logs de regel BRISE fase=LOGIN",
+      "device_list_failed": "Inloggen gelukt, maar apparaatlijst ophalen mislukt; bekijk BRISE fase=APPARAATLIJST in de logs"
+    },
+    "abort": {
+      "account_already_configured": "Dit BRISE-account is al toegevoegd. Bestaande apparaatkoppelingen delen nu één sessie; voeg het account niet opnieuw toe."
+    }
+  }
+}

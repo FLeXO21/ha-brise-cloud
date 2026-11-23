@@ -1,0 +1,106 @@
+"""Tests transient cloud failures and command-state consistency."""
+import importlib.util
+from pathlib import Path
+import sys
+import types
+from unittest.mock import AsyncMock
+
+import pytest
+
+SRC = Path(__file__).resolve().parents[1] / "custom_components" / "brise_cloud"
+
+
+class UpdateFailed(Exception):
+    pass
+
+class ConfigEntryAuthFailed(Exception):
+    pass
+
+class HomeAssistantError(Exception):
+    pass
+
+
+class FakeDataUpdateCoordinator:
+    @classmethod
+    def __class_getitem__(cls, item):
+        return cls
+    def __init__(self, hass, logger, name, update_interval, config_entry):
+        self.data = None
+        self.last_update_success = True
+        self.notifications = 0
+    def async_update_listeners(self):
+        self.notifications += 1
+    async def async_request_refresh(self):
+        pass
+
+
+def load_coordinator():
+    pkg = types.ModuleType("coordinator_isolated")
+    pkg.__path__ = [str(SRC)]
+    sys.modules[pkg.__name__] = pkg
+    for name in ("const", "api"):
+        spec = importlib.util.spec_from_file_location(f"coordinator_isolated.{name}", SRC / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+    sys.modules['homeassistant'] = types.ModuleType('homeassistant')
+    for name, values in {
+        'homeassistant.config_entries': {'ConfigEntry': object},
+        'homeassistant.core': {'HomeAssistant': object},
+        'homeassistant.exceptions': {'ConfigEntryAuthFailed': ConfigEntryAuthFailed, 'HomeAssistantError': HomeAssistantError},
+        'homeassistant.helpers': {},
+        'homeassistant.helpers.update_coordinator': {'DataUpdateCoordinator': FakeDataUpdateCoordinator, 'UpdateFailed': UpdateFailed},
+    }.items():
+        module = types.ModuleType(name)
+        for k, v in values.items():
+            setattr(module, k, v)
+        sys.modules[name] = module
+    spec = importlib.util.spec_from_file_location('coordinator_isolated.coordinator', SRC / 'coordinator.py')
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module, sys.modules['coordinator_isolated.api']
+
+
+@pytest.mark.asyncio
+async def test_two_temporary_cloud_errors_keep_recent_status_but_third_marks_unavailable():
+    mod, api = load_coordinator()
+    result = {'status': '000.000', 'cmdRep': {'VID': '1011', 'IID': '00'}}
+    client = types.SimpleNamespace(get_detail_status=AsyncMock(side_effect=[
+        result, api.BriseError('offline'), api.BriseError('offline'), api.BriseError('offline')
+    ]))
+    entry = types.SimpleNamespace(entry_id='e1', data={'device_id':'id'})
+    coordinator = mod.BriseCoordinator(object(), client, entry)
+    coordinator.data = await coordinator._async_update_data()
+    assert coordinator.stale is False
+    for _ in range(2):
+        assert await coordinator._async_update_data() == result
+        assert coordinator.stale
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+    assert coordinator.stale is False
+
+
+@pytest.mark.asyncio
+async def test_auth_failure_is_never_hidden_by_stale_data():
+    mod, api = load_coordinator()
+    client = types.SimpleNamespace(get_detail_status=AsyncMock(side_effect=api.BriseAuthError('revoked')))
+    entry = types.SimpleNamespace(entry_id='e1', data={'device_id':'id'})
+    coordinator = mod.BriseCoordinator(object(), client, entry)
+    coordinator.data = {'status':'000.000','cmdRep': {'VID':'1011'}}
+    coordinator._last_good_time = __import__('time').monotonic()
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_update_data()
+
+
+@pytest.mark.asyncio
+async def test_rejected_mode_command_does_not_change_assumed_state():
+    mod, api = load_coordinator()
+    client = types.SimpleNamespace(set_mode=AsyncMock(side_effect=api.BriseError('rejected')))
+    entry = types.SimpleNamespace(entry_id='e1',data={'device_id':'id'})
+    coordinator = mod.BriseCoordinator(object(), client, entry)
+    coordinator.confirmed_vid = '1011'
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_set_mode('Turbo')
+    assert coordinator.last_command_mode is None
+    assert coordinator.last_on_mode == 'Auto'

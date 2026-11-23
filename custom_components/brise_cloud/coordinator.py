@@ -1,0 +1,113 @@
+"""Polling coordinator and shared assumed-control state for BRISE C200.
+
+The BRISE status response has verified air-quality fields but not a verified
+current power/mode field.  The fan entity shows the *last command this Home Assistant process
+successfully sent*; it does not claim actual readback.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .api import BriseAuthError, BriseClient, BriseError
+from .const import C200_VID, DEFAULT_POLL, MODE_COMMANDS, NAME
+
+
+class BriseCoordinator(DataUpdateCoordinator[dict]):
+    def __init__(self, hass: HomeAssistant, client: BriseClient, entry: ConfigEntry, *, device_id: str | None = None, device_name: str | None = None, identity_prefix: str | None = None) -> None:
+        super().__init__(
+            hass, logger=logging.getLogger(__name__), name=NAME,
+            update_interval=DEFAULT_POLL, config_entry=entry,
+        )
+        self.client = client
+        self.entry = entry
+        self.device_id = device_id or entry.data.get("device_id", "")
+        self.device_name = device_name or "BRISE C200"
+        self.identity_prefix = identity_prefix or entry.entry_id
+        self._last_good_time: float | None = None
+        self.stale = False
+        self._consecutive_errors = 0
+        self.confirmed_vid: str | None = None
+        self.last_command_mode: str | None = None
+        self.last_on_mode = "Auto"
+        self.last_selected_mode: str | None = None
+        self._mode_lock = asyncio.Lock()
+
+    @property
+    def detected_vid(self) -> str | None:
+        """Trust the most recent device reply over any cached VID."""
+        status = self.data
+        if isinstance(status, dict):
+            reply = status.get("cmdRep")
+            if isinstance(reply, dict) and reply.get("VID") is not None:
+                return str(reply["VID"])
+        return self.confirmed_vid
+
+    @property
+    def c200_available(self) -> bool:
+        return self.last_update_success and self.detected_vid == C200_VID
+
+    async def async_set_mode(self, mode: str) -> None:
+        """Send one cloud command; then publish its assumed fan state.
+
+        Keep the existing BriseClient.set_mode wire protocol unchanged. Never
+        change UI state on a rejected cloud command. Serialize UI requests so
+        concurrent fan requests cannot put the UI out of order.
+        """
+        if mode not in MODE_COMMANDS:
+            raise HomeAssistantError(f"Ongeldige BRISE-modus: {mode}")
+        async with self._mode_lock:
+            vid = self.detected_vid
+            if vid != C200_VID:
+                raise HomeAssistantError(
+                    "BRISE apparaat is niet bevestigd als C200 (VID 1011)"
+                )
+            try:
+                await self.client.set_mode(mode, reported_vid=vid)
+            except (BriseError, ValueError) as err:
+                raise HomeAssistantError(f"BRISE-commando mislukt: {err}") from err
+
+            self.last_command_mode = mode
+            if mode != "Uit":
+                self.last_on_mode = mode
+                self.last_selected_mode = mode
+            # Publish the assumed fan state after the cloud accepts the command.
+            # This does not alter any physical air-quality readings.
+            self.async_update_listeners()
+
+        # Preserve v0.8.1 behavior: refresh all air-quality sensors after a
+        # successful command. Control state remains assumed after refresh.
+        await self.async_request_refresh()
+
+    async def _async_update_data(self) -> dict:
+        try:
+            status = await self.client.get_detail_status()
+            cmd_rep = status.get("cmdRep") if isinstance(status, dict) else None
+            if isinstance(cmd_rep, dict) and cmd_rep.get("VID") is not None:
+                self.confirmed_vid = str(cmd_rep["VID"])
+            self._last_good_time = time.monotonic()
+            self._consecutive_errors = 0
+            self.stale = False
+            return status
+        except BriseAuthError as err:
+            raise ConfigEntryAuthFailed("BRISE-authenticatie mislukt") from err
+        except BriseError as err:
+            self._consecutive_errors += 1
+            # Brief cloud hiccups should not unnecessarily blank live entities.
+            # Never mask an authentication failure; expose stale readings.
+            if (
+                isinstance(self.data, dict)
+                and self._last_good_time is not None
+                and time.monotonic() - self._last_good_time < 180
+                and self._consecutive_errors <= 2
+            ):
+                self.stale = True
+                return self.data
+            self.stale = False
+            raise UpdateFailed(str(err)) from err

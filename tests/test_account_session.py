@@ -1,0 +1,131 @@
+"""Offline tests for shared BRISE session, concurrent auth and device isolation."""
+import asyncio
+import importlib.util
+from pathlib import Path
+import sys
+import types
+from unittest.mock import AsyncMock
+
+import pytest
+
+SRC = Path(__file__).resolve().parents[1] / "custom_components" / "brise_cloud"
+
+
+def load_isolated():
+    pkg = types.ModuleType("isolated_brise")
+    pkg.__path__ = [str(SRC)]
+    sys.modules[pkg.__name__] = pkg
+    for name in ("const", "api"):
+        spec = importlib.util.spec_from_file_location(f"isolated_brise.{name}", SRC / (name + ".py"))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+    return sys.modules["isolated_brise.api"]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_device_polls_only_login_once():
+    api = load_isolated()
+    account = api.BriseClient(
+        object(), base_url="https://rsu-12.aethersi.com", account_id="test@example.com",
+        password="dummy", client_token="stable-uuid",
+    )
+    login_count = 0
+    tokens = []
+
+    async def simulate(method, path, params):
+        nonlocal login_count
+        if path.endswith("/login"):
+            login_count += 1
+            await asyncio.sleep(0.02)
+            assert params["deviceToken"] == "stable-uuid"
+            return {"status": "000.000", "accessToken": "one_token"}
+        if path.endswith("/get_detail_status"):
+            tokens.append(params["accessToken"])
+            return {"status": "000.000", "deviceInfo": {
+                "id": params["deviceKey"], "deviceKey": params["deviceKey"],
+                "deviceId": "hardware-" + params["deviceKey"],
+            }}
+        assert False, path
+
+    account._request = simulate
+    clients = [api.BriseDeviceClient(account, str(n), str(n)) for n in range(3)]
+    await asyncio.gather(*(c.get_detail_status() for c in clients))
+    assert login_count == 1
+    assert len(tokens) == 3 and set(tokens) == {"one_token"}
+    for n, client in enumerate(clients):
+        assert client.command_device_id == f"hardware-{n}"
+    assert account._task_id == 3
+
+
+@pytest.mark.asyncio
+async def test_concurrent_revoked_token_refreshes_once():
+    api = load_isolated()
+    account = api.BriseClient(
+        object(), base_url="https://rsu-12.aethersi.com", account_id="a",
+        password="secret", client_token="uuid",
+    )
+    account.access_token = "expired"
+    logins = 0
+
+    async def simulate(method, path, params):
+        nonlocal logins
+        if path.endswith("/login"):
+            logins += 1
+            await asyncio.sleep(0.01)
+            return {"accessToken": "fresh", "status": "000.000"}
+        if params["accessToken"] == "expired":
+            raise api.BriseAuthError("expired")
+        return {"status": "000.000", "data": []}
+
+    account._request = simulate
+    await asyncio.gather(*(account.get_devices() for _ in range(6)))
+    assert logins == 1
+    assert account.access_token == "fresh"
+
+
+@pytest.mark.asyncio
+async def test_device_id_from_verified_status_not_record_id():
+    api = load_isolated()
+    account = api.BriseClient(
+        object(), base_url="https://rsu-12.aethersi.com", account_id="a",
+        password="secret", client_token="uuid",
+    )
+    account.get_detail_status = AsyncMock(return_value={"deviceInfo": {
+        "id": "record", "deviceKey": "key", "deviceId": "actual-machine"},
+    })
+    account.set_mode = AsyncMock(return_value={"status": "000.000"})
+    dev = api.BriseDeviceClient(account, "record", "key")
+    await dev.get_detail_status()
+    await dev.set_mode("Turbo", reported_vid="1011")
+    assert account.set_mode.await_args.kwargs["command_device_id"] == "actual-machine"
+    assert account.get_detail_status.await_args.args == ("key",)
+
+
+@pytest.mark.asyncio
+async def test_mismatch_device_id_rejected():
+    api = load_isolated()
+    account = api.BriseClient(
+        object(), base_url="https://rsu-12.aethersi.com", account_id="a",
+        password="secret", client_token="uuid",
+    )
+    account.get_detail_status = AsyncMock(return_value={"deviceInfo": {
+        "id": "wrong", "deviceKey": "key", "deviceId": "actual-machine"},
+    })
+    dev = api.BriseDeviceClient(account, "record", "key")
+    with pytest.raises(api.BriseError, match="komt niet overeen"):
+        await dev.get_detail_status()
+    assert dev.command_device_id is None
+
+
+def test_login_query_order_and_encoding():
+    api = load_isolated()
+    encoded = api.android_query_parameters({"accountId": "name@example.com", "password": "a b&c"})
+    assert encoded == "accountId=name%40example.com&password=a%20b%26c"
+
+
+def test_only_vendor_https_servers():
+    api = load_isolated()
+    assert api.validate_base_url("https://rsu-12.aethersi.com") == "https://rsu-12.aethersi.com"
+    with pytest.raises(ValueError):
+        api.validate_base_url("https://example.com")

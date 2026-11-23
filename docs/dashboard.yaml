@@ -1,0 +1,67 @@
+# Replace fan.luchtreiniger with your BRISE fan entity ID.
+# The displayed name is taken from Home Assistant (no forced card name).
+type: vertical-stack
+cards:
+  - type: tile
+    entity: fan.luchtreiniger
+    icon: mdi:air-purifier
+    color: blue
+    state_content:
+      - state
+      - preset_mode
+    icon_tap_action:
+      action: toggle
+    tap_action:
+      action: more-info
+  - type: grid
+    columns: 4
+    square: false
+    cards:
+      - type: button
+        name: Auto
+        icon: mdi:autorenew
+        icon_height: 36px
+        color: blue
+        tap_action:
+          action: perform-action
+          perform_action: fan.turn_on
+          target:
+            entity_id: fan.luchtreiniger
+          data:
+            preset_mode: Auto
+      - type: button
+        name: Eco
+        icon: mdi:leaf
+        icon_height: 36px
+        color: green
+        tap_action:
+          action: perform-action
+          perform_action: fan.turn_on
+          target:
+            entity_id: fan.luchtreiniger
+          data:
+            preset_mode: Eco
+      - type: button
+        name: Turbo
+        icon: mdi:weather-windy
+        icon_height: 36px
+        color: orange
+        tap_action:
+          action: perform-action
+          perform_action: fan.turn_on
+          target:
+            entity_id: fan.luchtreiniger
+          data:
+            preset_mode: Turbo
+      - type: button
+        name: BRISE
+        icon: mdi:creation
+        icon_height: 36px
+        color: cyan
+        tap_action:
+          action: perform-action
+          perform_action: fan.turn_on
+          target:
+            entity_id: fan.luchtreiniger
+          data:
+            preset_mode: BRISE

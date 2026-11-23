@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BRISE Cloud",
+        "description": "Log in once with your BRISE account; all linked air purifiers are added automatically.",
+        "data": {
+          "account_id": "BRISE account ID or email",
+          "password": "BRISE password",
+          "force_login": "Force login (Android default; may affect the session in the phone app)"
+        }
+      }
+    },
+    "error": {
+      "no_devices": "No linked devices were found in this BRISE account",
+      "invalid_auth": "BRISE login was rejected",
+      "cannot_connect": "BRISE server is reachable but login or device discovery failed; check Home Assistant logs",
+      "gsu_unavailable": "BRISE GSU configuration server could not be reached",
+      "gsu_invalid_reply": "BRISE GSU configuration server returned an unexpected response",
+      "gsu_no_suggestion": "GSU returned no unique or suggested SPU server",
+      "gsu_untrusted_host": "GSU returned an untrusted host; login was stopped for security",
+      "gsu_no_https": "GSU returned no valid HTTPS server",
+      "login_failed": "BRISE cloud login failed; see BRISE fase=LOGIN in the logs",
+      "device_list_failed": "Login succeeded but device discovery failed; see BRISE fase=APPARAATLIJST in the logs"
+    },
+    "abort": {
+      "account_already_configured": "This BRISE account is already configured. Existing legacy device entries share one connection; do not add it again."
+    }
+  }
+}
