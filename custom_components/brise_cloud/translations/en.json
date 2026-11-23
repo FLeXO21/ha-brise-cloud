@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "BRISE Cloud",
-        "description": "Log in once with your BRISE account; all linked air purifiers are added automatically.",
+        "description": "Log in once with your BRISE account; all linked C200 AirCleaner devices are added automatically.",
         "data": {
           "account_id": "BRISE account ID or email",
           "password": "BRISE password",

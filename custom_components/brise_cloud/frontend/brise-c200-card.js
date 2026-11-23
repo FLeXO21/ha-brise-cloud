@@ -1,5 +1,5 @@
 /**
- * BRISE C200 Lovelace card (v0.10.2).
+ * BRISE C200 Lovelace card (v0.10.3).
  * Bundled with the BRISE Cloud backend; no button-card/HACS frontend dependency.
  *
  * type: custom:brise-c200-card                    # all linked C200 devices
@@ -250,7 +250,7 @@
       const header = el('div', 'header');
       const power = el('button', 'power');
       power.type = 'button';
-      power.title = 'Luchtreiniger aan/uit';
+      power.title = 'AirCleaner aan/uit';
       power.append(icon('mdi:air-purifier'));
       power.addEventListener('click', (event) => {
         event?.stopPropagation?.();
@@ -324,7 +324,7 @@
       const busy = this._busy.has(entityId);
       const mode = state.attributes?.preset_mode;
       const name = state.attributes?.friendly_name || deviceFor(hass, entityId)?.name_by_user ||
-        deviceFor(hass, entityId)?.name || 'BRISE C200';
+        deviceFor(hass, entityId)?.name || 'BRISE C200 AirCleaner';
       refs.power.classList.toggle('off', !isOn);
       refs.power.disabled = busy || unavailable;
       refs.power.dataset.busy = String(busy);
@@ -332,9 +332,9 @@
         `Schakel ${name} ${isOn ? 'uit' : 'in'}`);
       refs.power.title = state.state === 'unknown'
         ? 'Stand niet uitgelezen; ga voorlopig uit van Uit'
-        : 'Luchtreiniger aan/uit';
+        : 'AirCleaner aan/uit';
       refs.title.textContent = this._config.name && this._config.entity ? this._config.name : name;
-      // Backend v0.10.2 explicitly assumes OFF after restart. Also show
+      // Backend v0.10.3 explicitly assumes OFF after restart. Also show
       // OFF as a safe UI fallback with old cached 'unknown' fan states.
       // This is an *assumption*, not evidence of actual motor power.
       const stateText = unavailable ? 'Niet beschikbaar' : isOn ? 'Aan' : 'Uit';

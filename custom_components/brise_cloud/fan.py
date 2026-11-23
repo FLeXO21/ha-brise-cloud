@@ -27,7 +27,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
 class BriseC200Fan(CoordinatorEntity, FanEntity):
     """Power toggle and C200 operating presets as a single fan entity."""
 
-    _attr_name = "Luchtreiniger"
+    _attr_name = "AirCleaner"
     _attr_icon = "mdi:air-purifier"
     _attr_supported_features = (
         FanEntityFeature.TURN_ON

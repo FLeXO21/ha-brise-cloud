@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "BRISE Cloud (experimenteel)",
-        "description": "Log één keer in op je BRISE-account; alle gekoppelde luchtreinigers worden automatisch toegevoegd.",
+        "title": "BRISE Cloud",
+        "description": "Log één keer in op je BRISE-account; alle gekoppelde C200 AirCleaner-apparaten worden automatisch toegevoegd.",
         "data": {
           "account_id": "BRISE account-ID of e-mailadres",
           "password": "BRISE-wachtwoord",

@@ -1,6 +1,6 @@
 # BRISE C200-dashboardkaart
 
-De dashboardkaart wordt vanaf BRISE Cloud **v0.10.0** met de integratie meegeleverd en automatisch als frontend-module beschikbaar gemaakt.
+De dashboardkaart wordt met BRISE Cloud meegeleverd en automatisch als frontend-module beschikbaar gemaakt.
 
 ## Alle apparaten automatisch
 
@@ -16,14 +16,14 @@ De kaart zoekt alle `BRISE Cloud`-ventilatoren en koppelt de sensoren via dezelf
 
 ```yaml
 type: custom:brise-c200-card
-entity: fan.brise_c200_luchtreiniger
+entity: fan.brise_c200_aircleaner
 ```
 
 De kaart bevat aan/uit, Auto, Eco, Turbo, BRISE, PM2.5, temperatuur en luchtvochtigheid. Het kiezen van een modus schakelt een uitgeschakelde C200 meteen in.
 
-## Installeren en bijwerken
+## Installeren
 
-1. Werk BRISE Cloud bij via Marketplace/HACS, of kopieer `custom_components/brise_cloud` met alle bestanden en de nieuwe `frontend`-map.
+1. Installeer BRISE Cloud via Marketplace/HACS, of kopieer `custom_components/brise_cloud` met alle bestanden en de nieuwe `frontend`-map.
 2. Herstart Home Assistant.
 3. Herlaad de browser met Ctrl+F5 om het nieuwe kaartscript in te laden.
 4. Voeg de kaart toe via Dashboard bewerken > Kaart toevoegen > Handmatig.
@@ -36,7 +36,7 @@ Nee. Home Assistant biedt geen stabiele ondersteunde methode waarmee de integrat
 
 ### Kaart wordt niet herkend
 
-Controleer of `/config/custom_components/brise_cloud/frontend/brise-c200-card.js` bestaat. Als een hard refresh niet helpt, controleer de browserconsole en de Home Assistant-log. Als handmatige fallback kun je in **Instellingen > Dashboards > Resources** het module-URL `/brise_cloud/brise-c200-card.js?v=0.10.0` registreren. Voeg hem niet dubbel toe als hij al werkt.
+Controleer of `/config/custom_components/brise_cloud/frontend/brise-c200-card.js` bestaat. Als een hard refresh niet helpt, controleer de browserconsole en de Home Assistant-log. Als handmatige fallback kun je in **Instellingen > Dashboards > Resources** het module-URL `/brise_cloud/brise-c200-card.js?v=0.10.3` registreren. Voeg hem niet dubbel toe als hij al werkt.
 
 ### Naam en aan/uit-status
 

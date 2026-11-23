@@ -1,22 +1,22 @@
 {
   "domain": "brise_cloud",
   "name": "BRISE Cloud",
-  "version": "0.10.2",
-  "documentation": "https://github.com/FLeXO21/ha-brise-cloud",
-  "config_flow": true,
-  "integration_type": "hub",
-  "iot_class": "cloud_polling",
-  "requirements": [],
-  "codeowners": [
-    "@FLeXO21"
-  ],
-  "issue_tracker": "https://github.com/FLeXO21/ha-brise-cloud/issues",
   "categories": [
     "climate.air_purifiers_humidifiers",
     "sensors.air_quality"
   ],
+  "codeowners": [
+    "@FLeXO21"
+  ],
+  "config_flow": true,
   "dependencies": [
     "frontend",
     "http"
-  ]
+  ],
+  "documentation": "https://github.com/FLeXO21/ha-brise-cloud",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/FLeXO21/ha-brise-cloud/issues",
+  "requirements": [],
+  "version": "0.10.3"
 }
