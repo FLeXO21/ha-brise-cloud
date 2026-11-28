@@ -56,6 +56,12 @@ for (let i = 1; i <= 3; i++) {
     states[id] = {state:String(value),attributes:{device_class:cls,friendly_name:`Unit ${i} ${suffix}`}};
     entities[id] = {platform:'brise_cloud', device_id:device};
   }
+  const rawVoc = `sensor.raw_${i}`;
+  states[rawVoc] = {state:'512',attributes:{friendly_name:'VOC ruwe sensorwaarde'}};
+  entities[rawVoc] = {platform:'brise_cloud',device_id:device};
+  const vocLevel = `sensor.renamed_${i}_gas`;
+  states[vocLevel] = {state:String(i - 1),attributes:{brise_measurement:'voc_level',friendly_name:'Eigen naam'}};
+  entities[vocLevel] = {platform:'brise_cloud',device_id:device};
 }
 // Unrelated fan/sensor must not appear in the automatically generated card.
 states['fan.ceiling'] = {state:'on',attributes:{friendly_name:'Ceiling'}};
@@ -71,7 +77,14 @@ function renderCard(config) { const card = new Card();card.setConfig(config);car
   const one = renderCard({entity:'fan.own_name_2'});
   assert.equal(find(one.shadowRoot,n=>n.className === 'unit').length,1,'explicit entity limits to one');
   const labels = find(one.shadowRoot, n=>n.tagName==='strong').map(n=>n.textContent);
-  assert.deepEqual(labels,['4','22,0°','42%'],'sensor lookup stays on the same device');
+  assert.deepEqual(labels,['4','22,0°','42%','1'],'sensor lookup stays on the same device');
+  assert.equal(auto._units.get('fan.own_name_1').values.voc.textContent, '0');
+  states['sensor.renamed_2_gas'].state = 'unavailable';
+  one.hass = {...hass};
+  assert.equal(one._units.get('fan.own_name_2').values.voc.textContent, '—');
+  states['sensor.renamed_2_gas'].state = '3';
+  one.hass = {...hass};
+  assert.equal(one._units.get('fan.own_name_2').values.voc.textContent, '3');
   const suggested = context.window.customCards[0].getEntitySuggestion(hass,'fan.own_name_2');
   assert.equal(suggested.config.entity,'fan.own_name_2');
   assert.equal(context.window.customCards[0].getEntitySuggestion(hass,'fan.ceiling'),null);
@@ -84,5 +97,5 @@ function renderCard(config) { const card = new Card();card.setConfig(config);car
   await power.listeners.click();
   assert.deepEqual(JSON.parse(JSON.stringify(calls[1])),['fan','turn_off',{entity_id:'fan.own_name_2'}]);
   assert.ok(!src.includes('accountId') && !src.includes('password='),'frontend must not contain credentials');
-  console.log('Frontend smoke tests: 7 passed');
+  console.log('Frontend smoke tests: 10 passed');
 })();

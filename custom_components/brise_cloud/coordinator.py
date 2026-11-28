@@ -4,19 +4,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import BriseAuthError, BriseClient, BriseError
+from .api import BriseAuthError, BriseDeviceClient, BriseError
 from .air_quality import parse_c200_power_mode
 from .const import C200_VID, DEFAULT_POLL, MODE_COMMANDS, NAME
+from .filter_life import C200FilterLife, parse_c200_filter_life
 
 
 class BriseCoordinator(DataUpdateCoordinator[dict]):
-    def __init__(self, hass: HomeAssistant, client: BriseClient, entry: ConfigEntry, *, device_id: str | None = None, device_name: str | None = None, identity_prefix: str | None = None) -> None:
+    def __init__(self, hass: HomeAssistant, client: BriseDeviceClient, entry: ConfigEntry, *, device_id: str | None = None, device_name: str | None = None, identity_prefix: str | None = None) -> None:
         super().__init__(
             hass, logger=logging.getLogger(__name__), name=NAME,
             update_interval=DEFAULT_POLL, config_entry=entry,
@@ -123,3 +125,23 @@ class BriseCoordinator(DataUpdateCoordinator[dict]):
                 return self.data
             self.stale = False
             raise UpdateFailed(str(err)) from err
+
+
+class BriseFilterCoordinator(DataUpdateCoordinator[C200FilterLife]):
+    """Poll filter life independently of fan commands and air quality."""
+
+    def __init__(self, hass: HomeAssistant, device: BriseCoordinator) -> None:
+        super().__init__(
+            hass, logger=logging.getLogger(__name__), name="BRISE filter life",
+            update_interval=timedelta(minutes=30), config_entry=device.entry,
+        )
+        self.device = device
+
+    async def _async_update_data(self) -> C200FilterLife:
+        if not self.device.c200_available or self.device.stale:
+            return C200FilterLife(None, None)
+        try:
+            response = await self.device.client.get_filter_status()
+        except BriseError as err:
+            raise UpdateFailed("BRISE-filterstatus niet beschikbaar") from err
+        return parse_c200_filter_life(response)

@@ -43,3 +43,18 @@ def test_bad_status_never_claims_off():
     assert mod.parse_c200_power_mode(status(CAPTURE[:45])) is None
     assert mod.parse_c200_power_mode({'cmdRep':{'CW':CAPTURE}}) is None
     assert mod.parse_c200_power_mode(None) is None
+
+
+def test_settings_decode_capture_and_independent_flags():
+    assert mod.parse_c200_settings(status()) == mod.C200Settings(False, False, 20)
+    frame = bytearray.fromhex(CAPTURE)
+    frame[39:41] = bytes((0x02, 0))
+    assert mod.parse_c200_settings(status(frame.hex())) == mod.C200Settings(True, False, 0)
+    frame[39:41] = bytes((0x04, 255))
+    assert mod.parse_c200_settings(status(frame.hex())) == mod.C200Settings(False, True, None)
+
+
+def test_settings_require_complete_c200_reply():
+    assert mod.parse_c200_settings(status(CAPTURE[:-2])) is None
+    assert mod.parse_c200_settings(status(iid="01")) is None
+    assert mod.parse_c200_settings(status("08F1010100")) is None

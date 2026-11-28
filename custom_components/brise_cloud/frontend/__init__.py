@@ -13,7 +13,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant
 
 CARD_PATH = "/brise_cloud/brise-c200-card.js"
-CARD_URL = f"{CARD_PATH}?v=0.10.3"
+CARD_URL = f"{CARD_PATH}?v=2"
 
 
 async def async_register_brise_card(hass: HomeAssistant) -> None:

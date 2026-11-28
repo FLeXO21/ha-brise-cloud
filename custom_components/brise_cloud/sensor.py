@@ -9,11 +9,13 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.helpers.entity import DeviceInfo, EntityCategory
+from homeassistant.const import PERCENTAGE
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .air_quality import parse_c200_air_quality
-from .const import CONF_DEVICE_ID, DOMAIN
+from .air_quality import parse_c200_air_quality, parse_c200_settings
+from .coordinator import BriseFilterCoordinator
+from .entity import device_info
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -58,24 +60,24 @@ AIR_QUALITY_SENSORS: tuple[BriseSensorDescription, ...] = (
 )
 
 
-def _device_info(coordinator) -> DeviceInfo:
-    return DeviceInfo(
-        identifiers={(DOMAIN, coordinator.device_id)},
-        name=coordinator.device_name,
-        manufacturer="BRISE / Aether Services",
-        model="C200",
-    )
+FILTER_SENSORS = (
+    SensorEntityDescription(key="pre_filter", name="Voorfilter resterend", icon="mdi:air-filter"),
+    SensorEntityDescription(key="main_filter", name="Hoofdfilter resterend", icon="mdi:air-filter"),
+)
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([
-        entity
-        for coordinator in entry.runtime_data.coordinators
-        for entity in (
+    entities = []
+    for coordinator in entry.runtime_data.coordinators:
+        filters = BriseFilterCoordinator(hass, coordinator)
+        entities.extend((
             BriseCloudStatus(coordinator),
             *(BriseAirQualitySensor(coordinator, desc) for desc in AIR_QUALITY_SENSORS),
-        )
-    ])
+            BriseLedBrightness(coordinator),
+            *(BriseFilterLifeSensor(filters, desc) for desc in FILTER_SENSORS),
+        ))
+        entry.async_create_background_task(hass, filters.async_refresh(), "BRISE filter refresh")
+    async_add_entities(entities)
 
 
 class BriseCloudStatus(CoordinatorEntity, SensorEntity):
@@ -87,7 +89,7 @@ class BriseCloudStatus(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         # Preserve the original entity's unique ID when upgrading.
         self._attr_unique_id = f"brise_{coordinator.identity_prefix}_api"
-        self._attr_device_info = _device_info(coordinator)
+        self._attr_device_info = device_info(coordinator)
 
     @property
     def native_value(self):
@@ -113,7 +115,7 @@ class BriseAirQualitySensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self.entity_description = description
         self._attr_unique_id = f"brise_{coordinator.identity_prefix}_{description.key}"
-        self._attr_device_info = _device_info(coordinator)
+        self._attr_device_info = device_info(coordinator)
 
     @property
     def available(self) -> bool:
@@ -121,9 +123,59 @@ class BriseAirQualitySensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"stale": self.coordinator.stale}
+        attrs = {"stale": self.coordinator.stale}
+        if self.entity_description.key == "voc_level":
+            attrs["brise_measurement"] = "voc_level"
+        return attrs
 
     @property
     def native_value(self):
         measurements = parse_c200_air_quality(self.coordinator.data)
         return getattr(measurements, self.entity_description.value_key) if measurements is not None else None
+
+
+class BriseLedBrightness(CoordinatorEntity, SensorEntity):
+    _attr_has_entity_name = True
+    _attr_name = "Ledhelderheid"
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_icon = "mdi:brightness-6"
+
+    def __init__(self, coordinator):
+        super().__init__(coordinator)
+        self._attr_unique_id = f"brise_{coordinator.identity_prefix}_led_brightness"
+        self._attr_device_info = device_info(coordinator)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+    @property
+    def native_value(self) -> int | None:
+        settings = parse_c200_settings(self.coordinator.data)
+        return settings.led_brightness if settings is not None else None
+
+    @property
+    def extra_state_attributes(self):
+        return {"stale": self.coordinator.stale}
+
+
+class BriseFilterLifeSensor(CoordinatorEntity, SensorEntity):
+    _attr_has_entity_name = True
+    _attr_native_unit_of_measurement = PERCENTAGE
+    entity_description: SensorEntityDescription
+
+    def __init__(self, coordinator, description):
+        super().__init__(coordinator)
+        self.entity_description = description
+        device = coordinator.device
+        self._attr_unique_id = f"brise_{device.identity_prefix}_{description.key}_life"
+        self._attr_device_info = device_info(device)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+    @property
+    def native_value(self) -> int | None:
+        life = self.coordinator.data
+        return getattr(life, self.entity_description.key) if life is not None else None

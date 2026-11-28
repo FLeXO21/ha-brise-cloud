@@ -1,6 +1,7 @@
 """Offline tests for shared BRISE session, concurrent auth and device isolation."""
 import asyncio
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import types
@@ -129,3 +130,36 @@ def test_only_vendor_https_servers():
     assert api.validate_base_url("https://rsu-12.aethersi.com") == "https://rsu-12.aethersi.com"
     with pytest.raises(ValueError):
         api.validate_base_url("https://example.com")
+
+
+@pytest.mark.asyncio
+async def test_filter_reads_use_verified_target_and_shared_account():
+    api = load_isolated()
+    account = api.BriseClient(
+        object(), base_url="https://rsu-12.aethersi.com", account_id="a",
+        password="secret", client_token="uuid",
+    )
+    account.access_token = "existing-session"
+    account._request = AsyncMock()
+    account.get_detail_status = AsyncMock(return_value={"deviceInfo": {
+        "id": "record", "deviceKey": "key", "deviceId": "actual-machine",
+    }})
+    device = api.BriseDeviceClient(account, "record", "key")
+    with pytest.raises(api.BriseError):
+        await device.get_filter_status()
+    account._request.assert_not_awaited()
+
+    await device.get_detail_status()
+    await device.get_filter_status()
+    method, path, params = account._request.await_args.args
+    assert (method, path) == ("POST", "/spu2/ws/app/machine/command")
+    assert json.loads(params["cmd"]) == {"VID": "1011", "IID": "00", "CW": "01F00002F092"}
+    assert {key: value for key, value in params.items() if key != "cmd"} == {
+        "waitRsp": "1", "accessToken": "existing-session",
+        "deviceId": "actual-machine", "handle": "1",
+    }
+    await device.set_mode("Eco", reported_vid="1011")
+    method, path, params = account._request.await_args.args
+    assert (method, path) == ("POST", "/spu2/ws/app/machine/command")
+    assert json.loads(params["cmd"]) == {"VID": "1011", "IID": "00", "CW": "02F1200102"}
+    assert list(params) == ["waitRsp", "cmd", "accessToken", "deviceId"]

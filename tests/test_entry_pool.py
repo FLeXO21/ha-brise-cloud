@@ -60,6 +60,7 @@ class FakeCoordinator:
 class Platform:
     SENSOR = "sensor"
     FAN = "fan"
+    BINARY_SENSOR = "binary_sensor"
 
 
 def load_main():

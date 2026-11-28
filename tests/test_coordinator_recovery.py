@@ -1,5 +1,6 @@
 """Tests transient cloud failures and command-state consistency."""
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import types
@@ -159,3 +160,43 @@ async def test_short_successful_reply_retains_last_mode_but_marks_readback_stale
     coord.data=await coord._async_update_data()
     assert coord.reported_mode=='Eco'
     assert coord.mode_readback_stale is True
+
+
+@pytest.mark.asyncio
+async def test_filter_poll_is_independent_and_skips_unconfirmed_or_stale_devices():
+    mod, api = load_coordinator()
+    handle_data = {
+        "filter1Life": 2, "filter1LifeDefault": 3,
+        "filter2Life": 200, "filter2LifeDefault": 100,
+        "filter3Life": 10, "filter3LifeDefault": 100,
+    }
+    reply = {
+        "cmdRep": {"VID": "1011", "IID": "00", "CW": "01F00109F09200000000000000"},
+        "handleData": json.dumps(handle_data),
+    }
+    read_filters = AsyncMock(side_effect=[
+        reply,
+        api.BriseError("offline"),
+        {**reply, "handleData": {**handle_data, "filter3Life": 0}},
+        {**reply, "handleData": {**handle_data, "filter3Life": -1}},
+        {**reply, "cmdRep": {**reply["cmdRep"], "CW": "01F1010100"}},
+    ])
+    client = types.SimpleNamespace(get_filter_status=read_filters)
+    entry = types.SimpleNamespace(entry_id="e1", data={"device_id": "id"})
+    device = mod.BriseCoordinator(object(), client, entry)
+    filters = mod.BriseFilterCoordinator(object(), device)
+    assert await filters._async_update_data() == mod.C200FilterLife(None, None)
+    read_filters.assert_not_awaited()
+
+    device.confirmed_vid = "1011"
+    device.stale = True
+    assert await filters._async_update_data() == mod.C200FilterLife(None, None)
+    read_filters.assert_not_awaited()
+    device.stale = False
+    assert await filters._async_update_data() == mod.C200FilterLife(67, 10)
+    with pytest.raises(UpdateFailed):
+        await filters._async_update_data()
+    assert device.c200_available
+    assert await filters._async_update_data() == mod.C200FilterLife(67, 0)
+    assert await filters._async_update_data() == mod.C200FilterLife(67, None)
+    assert await filters._async_update_data() == mod.C200FilterLife(None, None)

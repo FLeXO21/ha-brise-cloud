@@ -1,5 +1,5 @@
 /**
- * BRISE C200 Lovelace card (v0.10.3).
+ * BRISE C200 Lovelace card.
  * Bundled with the BRISE Cloud backend; no button-card/HACS frontend dependency.
  *
  * type: custom:brise-c200-card                    # all linked C200 devices
@@ -21,7 +21,7 @@
   ];
 
   const css = `
-    :host { display:block; }
+    :host { display:block; container-type:inline-size; }
     .units { display:flex; flex-direction:column; gap:14px; }
     .unit { min-width:0; }
     ha-card { border-radius:16px; overflow:hidden; }
@@ -59,7 +59,7 @@
     .notice {padding:12px;color:var(--secondary-text-color);background:var(--card-background-color);
              border-radius:12px;}
     .error {font-size:12px;color:var(--error-color,#eb5757);padding:8px 4px 0;}
-    @media (max-width:500px) {
+    @container (max-width:500px) {
        .header {grid-template-columns:45px minmax(0,1fr) auto;gap:7px;padding:10px;}
        .power {height:42px;width:42px;}.power ha-icon {--mdc-icon-size:26px;}
        .measurements {gap:8px;}.measurement{min-width:30px;}.measurement strong{font-size:12px;}
@@ -68,7 +68,7 @@
        .actions{gap:7px;margin-top:8px;}.mode{font-size:13px;border-radius:12px;}
        .mode ha-icon{--mdc-icon-size:29px;}
     }
-    @media (max-width:360px) {
+    @container (max-width:390px) {
       .header {grid-template-columns:40px minmax(0,1fr);}
       .measurements {grid-column:1/-1;justify-content:space-around;}
     }
@@ -101,6 +101,7 @@
   }
 
   function classifySensor(state) {
+    if (state?.attributes?.brise_measurement === 'voc_level') return 'voc';
     const cls = state?.attributes?.device_class;
     if (cls === 'pm25') return 'pm25';
     if (cls === 'temperature') return 'temperature';
@@ -274,6 +275,7 @@
         ['pm25', 'mdi:blur', '#36B6F6', 'PM2.5'],
         ['temperature', 'mdi:thermometer', '#FFA726', 'Temp'],
         ['humidity', 'mdi:water-percent', '#55BEFF', 'Vocht'],
+        ['voc', 'mdi:flask-outline', '#B793F6', 'VOC'],
       ]) {
         const item = el('div', 'measurement');
         const pictogram = icon(iconName);
@@ -345,6 +347,7 @@
       refs.values.temperature.textContent = temp === '—' ? '—' : `${temp}°`;
       const hum = reading(hass, sensors.humidity);
       refs.values.humidity.textContent = hum === '—' ? '—' : `${hum}%`;
+      refs.values.voc.textContent = reading(hass, sensors.voc);
       for (const config of MODES) {
         const button = refs.buttons.get(config.name);
         button.disabled = busy || unavailable;

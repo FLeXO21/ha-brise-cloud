@@ -36,22 +36,8 @@ def parse_c200_air_quality(response: dict[str, Any] | None) -> C200AirQuality | 
       l(7,1)=PM2.5/VOC/air-quality levels,
       l(9,1)=temperature, l(10,1)=relative humidity.
     """
-    if not isinstance(response, dict):
-        return None
-    rep = response.get("cmdRep")
-    if not isinstance(rep, dict):
-        return None
-    if str(rep.get("VID", "")) != "1011" or str(rep.get("IID", "")) != "00":
-        return None
-    cw = rep.get("CW")
-    if not isinstance(cw, str) or len(cw) < 34 or len(cw) % 2:
-        return None
-    try:
-        data = bytes.fromhex(cw)
-    except ValueError:
-        return None
-    if len(data) < 17 or data[1:7] != bytes.fromhex("F00125F0F200"):
-        # Short command ACKs and other response types are not sensor data.
+    data = _c200_status_payload(response, 17)
+    if data is None:
         return None
 
     def field(start: int, length: int) -> int:
@@ -110,6 +96,31 @@ def parse_c200_power_mode(response: dict[str, Any] | None) -> str | None:
     Return None for an ACK, other device/protocol, malformed packet, or
     unknown mode. Unknown values must not be mistaken for OFF.
     """
+    payload = _c200_status_payload(response, 24)
+    return C200_POWER_MODES.get(payload[23]) if payload is not None else None
+
+
+@dataclass(frozen=True)
+class C200Settings:
+    child_lock: bool
+    beep: bool
+    led_brightness: int | None
+
+
+def parse_c200_settings(response: dict[str, Any] | None) -> C200Settings | None:
+    """Read C200 settings from MyApp$c.Z() payload fields 33 and 34."""
+    payload = _c200_status_payload(response, 41)
+    if payload is None:
+        return None
+    flags, brightness = payload[39:41]
+    return C200Settings(
+        child_lock=bool(flags & 0x02),
+        beep=bool(flags & 0x04),
+        led_brightness=brightness if brightness <= 100 else None,
+    )
+
+
+def _c200_status_payload(response: dict[str, Any] | None, min_length: int) -> bytes | None:
     if not isinstance(response, dict):
         return None
     rep = response.get("cmdRep")
@@ -118,12 +129,12 @@ def parse_c200_power_mode(response: dict[str, Any] | None) -> str | None:
     if str(rep.get("VID", "")) != "1011" or str(rep.get("IID", "")) != "00":
         return None
     cw = rep.get("CW")
-    if not isinstance(cw, str) or len(cw) % 2 or len(cw) < 48:
+    if not isinstance(cw, str) or len(cw) % 2 or len(cw) < min_length * 2:
         return None
     try:
         payload = bytes.fromhex(cw)
     except ValueError:
         return None
-    if len(payload) < 24 or payload[1:7] != bytes.fromhex("F00125F0F200"):
+    if len(payload) < min_length or payload[1:7] != bytes.fromhex("F00125F0F200"):
         return None
-    return C200_POWER_MODES.get(payload[23])
+    return payload

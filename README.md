@@ -12,6 +12,7 @@ An unofficial Home Assistant integration for the **BRISE C200 AirCleaner**, feat
 - Shared cloud authentication session per account.
 - Power control and four presets: **Auto**, **Eco**, **Turbo** and **BRISE**.
 - PM2.5, temperature, humidity, VOC level and BRISE air-quality level sensors.
+- Read-only child lock, beeper and LED brightness entities, plus pre-filter and main-filter life when the cloud supplies it.
 - Real power and preset-mode readback from the C200 status response (every 60 seconds), including changes from the official app.
 - Session renewal and recovery from short interruptions.
 - A built-in Lovelace card, with no additional custom-card dependency.
@@ -37,7 +38,7 @@ type: custom:brise-c200-card
 entity: fan.brise_c200_aircleaner
 ```
 
-Replace the example entity ID with the actual fan entity ID from your Home Assistant instance. The card automatically associates PM2.5, temperature and humidity sensors by device registration, including when entity names are customized.
+Replace the example entity ID with the actual fan entity ID from your Home Assistant instance. The card automatically associates PM2.5, temperature, humidity and VOC level sensors by device registration, including when entity names are customized. VOC is shown on the BRISE scale from 0 to 3.
 
 ## Installation
 
@@ -58,6 +59,8 @@ Copy `custom_components/brise_cloud/` to `/config/custom_components/brise_cloud/
 For each linked C200, the integration creates a `fan` entity named **AirCleaner** by default, plus air-quality sensor entities. Exact entity IDs depend on device names and Home Assistant's entity registry; they are not fixed.
 
 The `fan` supports turning the unit on or off and choosing Auto, Eco, Turbo or BRISE presets. The dashboard card provides the same controls and shows the main sensor measurements.
+
+Child lock, beeper and LED brightness are read from the regular C200 status poll. Filter life is read separately, at startup and every 30 minutes. The app-derived filter query has offline test coverage. If a filter reply or required value is missing, the affected filter sensor is unavailable.
 
 ## Power and preset-mode readback
 

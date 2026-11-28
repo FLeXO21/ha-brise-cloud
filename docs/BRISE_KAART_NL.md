@@ -19,7 +19,7 @@ type: custom:brise-c200-card
 entity: fan.brise_c200_aircleaner
 ```
 
-De kaart bevat aan/uit, Auto, Eco, Turbo, BRISE, PM2.5, temperatuur en luchtvochtigheid. Het kiezen van een modus schakelt een uitgeschakelde C200 meteen in.
+De kaart bevat aan/uit, Auto, Eco, Turbo en BRISE. Naast PM2.5, temperatuur en luchtvochtigheid toont de kaart het VOC-niveau op de BRISE-schaal van 0 tot 3. Het kiezen van een modus schakelt een uitgeschakelde C200 meteen in.
 
 ## Installeren
 
@@ -36,7 +36,7 @@ Nee. Home Assistant biedt geen stabiele ondersteunde methode waarmee de integrat
 
 ### Kaart wordt niet herkend
 
-Controleer of `/config/custom_components/brise_cloud/frontend/brise-c200-card.js` bestaat. Als een hard refresh niet helpt, controleer de browserconsole en de Home Assistant-log. Als handmatige fallback kun je in **Instellingen > Dashboards > Resources** het module-URL `/brise_cloud/brise-c200-card.js?v=0.10.3` registreren. Voeg hem niet dubbel toe als hij al werkt.
+Controleer of `/config/custom_components/brise_cloud/frontend/brise-c200-card.js` bestaat. Als een hard refresh niet helpt, controleer de browserconsole en de Home Assistant-log. Als handmatige fallback kun je in **Instellingen > Dashboards > Resources** het module-URL `/brise_cloud/brise-c200-card.js?v=2` registreren. Voeg hem niet dubbel toe als hij al werkt.
 
 ### Naam en aan/uit-status
 

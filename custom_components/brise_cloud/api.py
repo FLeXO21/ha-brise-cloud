@@ -91,6 +91,9 @@ class BriseClient:
         encoded = android_query_parameters(params)
         url = URL(self.base_url + path + ("?" + encoded if encoded else ""), encoded=True)
         post = method.upper() == "POST"
+        # Android allows more time for commands with server-side processing.
+        handled_command = path == "/spu2/ws/app/machine/command" and params.get("handle") == "1"
+        timeout = 60 if handled_command else 20
         headers = {
             "User-Agent": "Dalvik/2.1.0 (Linux; U; Android)",
             "Accept-Encoding": "gzip",
@@ -101,7 +104,7 @@ class BriseClient:
         try:
             async with self._session.request(
                 method, url, allow_redirects=False,
-                timeout=aiohttp.ClientTimeout(total=20),
+                timeout=aiohttp.ClientTimeout(total=timeout),
                 skip_auto_headers={"Accept"}, headers=headers,
                 **({"data": b""} if post else {}),
             ) as rsp:
@@ -242,16 +245,29 @@ class BriseClient:
         if reported_vid != C200_VID:
             raise BriseError("C200-protocol niet bevestigd door apparaatstatus (VID)")
         device_id = command_device_id if command_device_id is not None else self.command_device_id
+        return await self._send_c200_command(MODE_COMMANDS[mode], device_id)
+
+    async def get_filter_status(self, command_device_id: str) -> dict:
+        """Read the filter details returned by the server-side command handler."""
+        return await self._send_c200_command(
+            "F00002F092", command_device_id, handle_response=True,
+        )
+
+    async def _send_c200_command(
+        self, command: str, device_id: str | None, *, handle_response: bool = False,
+    ) -> dict:
         if not device_id:
             raise BriseError("Echte BRISE deviceId ontbreekt; status opnieuw ophalen")
         sequence = self._next_task_id()
         cmd = json.dumps(
-            {"VID": C200_VID, "IID": C200_IID, "CW": f"{sequence:02X}{MODE_COMMANDS[mode]}"},
+            {"VID": C200_VID, "IID": C200_IID, "CW": f"{sequence:02X}{command}"},
             separators=(",", ":"), ensure_ascii=True,
         )
+        parameters = {"waitRsp": "1", "cmd": cmd, "deviceId": device_id}
+        if handle_response:
+            parameters["handle"] = "1"
         return await self._authenticated_request(
-            "POST", "/spu2/ws/app/machine/command",
-            {"waitRsp": "1", "cmd": cmd, "deviceId": device_id}, token_at=2,
+            "POST", "/spu2/ws/app/machine/command", parameters, token_at=2,
         )
 
 
@@ -282,3 +298,8 @@ class BriseDeviceClient:
         return await self.account.set_mode(
             mode, reported_vid=reported_vid, command_device_id=self.command_device_id
         )
+
+    async def get_filter_status(self) -> dict:
+        if not self.command_device_id:
+            raise BriseError("Geen bevestigde BRISE deviceId voor filterstatus")
+        return await self.account.get_filter_status(self.command_device_id)
