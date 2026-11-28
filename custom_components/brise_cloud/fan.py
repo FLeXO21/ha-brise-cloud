@@ -1,9 +1,8 @@
 """One Home Assistant fan entity for BRISE C200 power and preset modes.
 
-The modes use the cloud protocol confirmed against the user's Android app.
-Power and preset state are *assumed* from accepted HA commands until a
-reliable status readback is decoded. All changes share the coordinator's
-serialized command queue and are never committed after a cloud error.
+Modes are read back from byte 23 of the normal C200 cloud-status frame,
+following the original Android app's MyApp$c.Z()/C() decoder. Commands are
+serialized and used as a fallback until the next valid status reply.
 """
 from __future__ import annotations
 
@@ -53,33 +52,41 @@ class BriseC200Fan(CoordinatorEntity, FanEntity):
         return super().available and self.coordinator.c200_available
 
     @property
-    def is_on(self) -> bool:
-        """Default to OFF until HA successfully sends a mode command.
+    def _effective_mode(self) -> str | None:
+        live_mode = getattr(self.coordinator, "reported_mode", None)
+        return live_mode if live_mode is not None else self.coordinator.last_command_mode
 
-        No validated C200 power/mode readback exists yet. After a Home
-        Assistant restart, the previous command is unknown: report OFF as
-        an *assumption*, rather than returning None (which Home Assistant
-        renders as an unhelpful `unknown` state). The entity continues to
-        advertise assumed_state=True. Do not infer power from isOnline.
-        """
-        return self.coordinator.last_command_mode not in (None, "Uit")
+    @property
+    def assumed_state(self) -> bool:
+        """Report genuine readback as confirmed; a fallback as assumed."""
+        return (
+            getattr(self.coordinator, "reported_mode", None) is None
+            or getattr(self.coordinator, "stale", False)
+            or getattr(self.coordinator, "mode_readback_stale", False)
+        )
+
+    @property
+    def is_on(self) -> bool:
+        """Use device readback; assume off only without any valid readback."""
+        return self._effective_mode not in (None, "Uit")
 
     @property
     def preset_mode(self) -> str | None:
-        mode = self.coordinator.last_command_mode
+        mode = self._effective_mode
         return mode if mode in PRESETS else None
 
     @property
     def extra_state_attributes(self) -> dict[str, str]:
-        source = (
-            "opstartaanname: uit"
-            if self.coordinator.last_command_mode is None
-            else "laatste geaccepteerde Home Assistant-commando"
-        )
-        return {
-            "modusbron": source,
-            "statusbetrouwbaarheid": "aangenomen; geen geverifieerde C200-modusterugmelding",
-        }
+        if getattr(self.coordinator, "reported_mode", None) is not None:
+            source = "C200 cloudstatus (cmdRep.CW)"
+            reliability = "uitgelezen" if not self.assumed_state else "laatste meting; tijdelijk verouderd"
+        elif self.coordinator.last_command_mode is None:
+            source = "opstartaanname: uit"
+            reliability = "aangenomen; wacht op geldige C200-status"
+        else:
+            source = "laatste geaccepteerde Home Assistant-commando"
+            reliability = "aangenomen; wacht op geldige C200-status"
+        return {"modusbron": source, "statusbetrouwbaarheid": reliability}
 
     async def async_turn_on(
         self,

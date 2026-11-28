@@ -1,9 +1,4 @@
-"""Polling coordinator and shared assumed-control state for BRISE C200.
-
-The BRISE status response has verified air-quality fields but not a verified
-current power/mode field.  The fan entity shows the *last command this Home Assistant process
-successfully sent*; it does not claim actual readback.
-"""
+"""BRISE C200 cloud polling, live mode readback, and command coordination."""
 from __future__ import annotations
 
 import asyncio
@@ -16,6 +11,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import BriseAuthError, BriseClient, BriseError
+from .air_quality import parse_c200_power_mode
 from .const import C200_VID, DEFAULT_POLL, MODE_COMMANDS, NAME
 
 
@@ -35,6 +31,9 @@ class BriseCoordinator(DataUpdateCoordinator[dict]):
         self._consecutive_errors = 0
         self.confirmed_vid: str | None = None
         self.last_command_mode: str | None = None
+        # Most recent valid mode read from the actual C200 sensor-status frame.
+        self.reported_mode: str | None = None
+        self.mode_readback_stale = True
         self.last_on_mode = "Auto"
         self.last_selected_mode: str | None = None
         self._mode_lock = asyncio.Lock()
@@ -74,6 +73,10 @@ class BriseCoordinator(DataUpdateCoordinator[dict]):
                 raise HomeAssistantError(f"BRISE-commando mislukt: {err}") from err
 
             self.last_command_mode = mode
+            # Use the accepted command until the next valid device readback.
+            # Otherwise the previous polled mode would briefly override it.
+            self.reported_mode = None
+            self.mode_readback_stale = True
             if mode != "Uit":
                 self.last_on_mode = mode
                 self.last_selected_mode = mode
@@ -91,6 +94,15 @@ class BriseCoordinator(DataUpdateCoordinator[dict]):
             cmd_rep = status.get("cmdRep") if isinstance(status, dict) else None
             if isinstance(cmd_rep, dict) and cmd_rep.get("VID") is not None:
                 self.confirmed_vid = str(cmd_rep["VID"])
+            live_mode = parse_c200_power_mode(status)
+            self.mode_readback_stale = live_mode is None
+            if live_mode is not None:
+                self.reported_mode = live_mode
+                if live_mode != "Uit":
+                    self.last_on_mode = live_mode
+                    self.last_selected_mode = live_mode
+            # Keep the last valid readback on short/malformed status replies,
+            # but label it stale; never turn a missing field into 'Uit'.
             self._last_good_time = time.monotonic()
             self._consecutive_errors = 0
             self.stale = False

@@ -104,3 +104,58 @@ async def test_rejected_mode_command_does_not_change_assumed_state():
         await coordinator.async_set_mode('Turbo')
     assert coordinator.last_command_mode is None
     assert coordinator.last_on_mode == 'Auto'
+
+
+@pytest.mark.asyncio
+async def test_device_readback_recovers_mode_after_restart_and_external_change():
+    mod, api = load_coordinator()
+    base=bytes.fromhex('0AF00125F0F20000069B489969000015300000000000000200080D1217061A00010E0E0E0E00041814')
+    def frame(mode):
+        b=bytearray(base)
+        b[23]=mode
+        return {'status':'000.000','cmdRep':{'VID':'1011','IID':'00','CW':b.hex()}}
+    client=types.SimpleNamespace(get_detail_status=AsyncMock(side_effect=[frame(2),frame(0),frame(4)]))
+    entry=types.SimpleNamespace(entry_id='e1',data={'device_id':'id'})
+    coord=mod.BriseCoordinator(object(),client,entry)
+    assert coord.reported_mode is None
+    assert coord.mode_readback_stale is True
+    coord.data=await coord._async_update_data()
+    assert coord.reported_mode=='Eco'
+    assert coord.mode_readback_stale is False
+    assert coord.last_on_mode=='Eco'
+    coord.data=await coord._async_update_data()
+    assert coord.reported_mode=='Uit'
+    coord.data=await coord._async_update_data()
+    assert coord.reported_mode=='BRISE'
+    assert coord.last_on_mode=='BRISE'
+
+
+@pytest.mark.asyncio
+async def test_accepted_command_is_fallback_until_fresh_readback():
+    mod, api=load_coordinator()
+    client=types.SimpleNamespace(set_mode=AsyncMock(return_value={}))
+    entry=types.SimpleNamespace(entry_id='e1',data={'device_id':'id'})
+    coord=mod.BriseCoordinator(object(),client,entry)
+    coord.confirmed_vid='1011'
+    coord.reported_mode='Eco'
+    await coord.async_set_mode('Turbo')
+    assert coord.last_command_mode=='Turbo'
+    assert coord.reported_mode is None
+    assert coord.mode_readback_stale is True
+
+
+@pytest.mark.asyncio
+async def test_short_successful_reply_retains_last_mode_but_marks_readback_stale():
+    mod, api=load_coordinator()
+    raw=bytes.fromhex('0AF00125F0F20000069B489969000015300000000000000200080D1217061A00010E0E0E0E00041814')
+    status={'status':'000.000','cmdRep':{'VID':'1011','IID':'00','CW':raw.hex()}}
+    ack={'status':'000.000','cmdRep':{'VID':'1011','IID':'00','CW':'08F1200104'}}
+    client=types.SimpleNamespace(get_detail_status=AsyncMock(side_effect=[status,ack]))
+    entry=types.SimpleNamespace(entry_id='e1',data={'device_id':'id'})
+    coord=mod.BriseCoordinator(object(),client,entry)
+    coord.data=await coord._async_update_data()
+    assert coord.reported_mode=='Eco'
+    assert coord.mode_readback_stale is False
+    coord.data=await coord._async_update_data()
+    assert coord.reported_mode=='Eco'
+    assert coord.mode_readback_stale is True

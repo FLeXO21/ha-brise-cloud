@@ -12,7 +12,8 @@ An unofficial Home Assistant integration for the **BRISE C200 AirCleaner**, feat
 - Shared cloud authentication session per account.
 - Power control and four presets: **Auto**, **Eco**, **Turbo** and **BRISE**.
 - PM2.5, temperature, humidity, VOC level and BRISE air-quality level sensors.
-- Automatic polling (every 60 seconds), session renewal and recovery from short interruptions.
+- Real power and preset-mode readback from the C200 status response (every 60 seconds), including changes from the official app.
+- Session renewal and recovery from short interruptions.
 - A built-in Lovelace card, with no additional custom-card dependency.
 
 ## Dashboard card
@@ -58,11 +59,19 @@ For each linked C200, the integration creates a `fan` entity named **AirCleaner*
 
 The `fan` supports turning the unit on or off and choosing Auto, Eco, Turbo or BRISE presets. The dashboard card provides the same controls and shows the main sensor measurements.
 
-## Known limitation: power and mode readback
+## Power and preset-mode readback
 
-The current release uses an **assumed power and preset state**, based on the last successfully accepted Home Assistant command. After Home Assistant restarts, the fan initially assumes **Off**, even if the physical C200 is still running. Changes made from the official BRISE app may not be reflected in the displayed fan mode.
+The integration reads the **actual C200 power and mode** from the same
+`get_detail_status` response used for air-quality measurements. The Android app
+2.28.5 decodes the mode with `MyApp$c.Z()` / `l(17,1)` and the C200 mode map
+in `MyApp$c.C()`. Modes are **Off, Auto, Eco, Turbo and BRISE**.
 
-The original app may receive additional status information, but the exact power and preset fields have **not yet been reliably identified and validated** in the cloud protocol. Device online status is not proof that the fan motor is running. Air-quality measurements are read from the cloud status response.
+The current device mode is refreshed every 60 seconds, including changes from
+the BRISE mobile app or the appliance itself. Immediately after sending a
+Home Assistant command, the accepted command is used until the next valid
+status reply. If a cloud reply is missing or malformed, the last known mode
+is preserved; at startup without any valid status, the fan temporarily assumes
+**Off**. Device online status alone is not considered evidence of power state.
 
 BRISE VOC and air-quality levels are vendor-relative classifications, not standardized AQI or physical concentration measurements.
 

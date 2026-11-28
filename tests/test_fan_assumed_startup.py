@@ -76,6 +76,8 @@ class Coordinator:
         self.device_name = 'Luchtreiniger Niels'
         self.c200_available = True
         self.last_command_mode = None
+        self.reported_mode = None
+        self.stale = False
         self.last_on_mode = 'Auto'
         self.sent = []
 
@@ -122,3 +124,25 @@ async def test_turn_on_from_restart_assumption(monkeypatch):
     await entity.async_turn_on()
     assert coord.sent == ['Eco', 'Uit', 'Eco']
     assert entity.is_on is True
+
+
+def test_valid_cloud_readback_overrides_prior_command(monkeypatch):
+    module=load_fan(monkeypatch)
+    coord=Coordinator()
+    coord.last_command_mode='Turbo'
+    coord.reported_mode='Uit'
+    entity=module.BriseC200Fan(coord)
+    assert entity.is_on is False
+    assert entity.preset_mode is None
+    assert entity.assumed_state is False
+    assert entity.extra_state_attributes['modusbron']=='C200 cloudstatus (cmdRep.CW)'
+    coord.reported_mode='BRISE'
+    assert entity.is_on is True
+    assert entity.preset_mode=='BRISE'
+    coord.stale=True
+    assert entity.assumed_state is True
+    coord.reported_mode=None
+    coord.stale=False
+    assert entity.is_on is True  # accepted HA Turbo fallback
+    assert entity.preset_mode=='Turbo'
+    assert entity.assumed_state is True

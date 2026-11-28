@@ -89,3 +89,41 @@ def parse_c200_air_quality(response: dict[str, Any] | None) -> C200AirQuality | 
         voc_raw=voc_raw,
         voc_baseline=voc_baseline,
     )
+
+
+# BRISE Android 2.28.5: MyApp$c.Z() calls l(17, 1) to obtain the
+# current power/operating mode. l() uses the one-based payload offset, so
+# the field is at CW byte 7 + (17 - 1) = 23 (zero-based).
+# MyApp$c.C() maps the C200 values to OFF/AUTO/ECO/TURBO/BRISE.
+C200_POWER_MODES = {
+    0: "Uit",
+    1: "Auto",
+    2: "Eco",
+    3: "Turbo",
+    4: "BRISE",
+}
+
+
+def parse_c200_power_mode(response: dict[str, Any] | None) -> str | None:
+    """Decode *reported* C200 mode from the existing sensor-status poll.
+
+    Return None for an ACK, other device/protocol, malformed packet, or
+    unknown mode. Unknown values must not be mistaken for OFF.
+    """
+    if not isinstance(response, dict):
+        return None
+    rep = response.get("cmdRep")
+    if not isinstance(rep, dict):
+        return None
+    if str(rep.get("VID", "")) != "1011" or str(rep.get("IID", "")) != "00":
+        return None
+    cw = rep.get("CW")
+    if not isinstance(cw, str) or len(cw) % 2 or len(cw) < 48:
+        return None
+    try:
+        payload = bytes.fromhex(cw)
+    except ValueError:
+        return None
+    if len(payload) < 24 or payload[1:7] != bytes.fromhex("F00125F0F200"):
+        return None
+    return C200_POWER_MODES.get(payload[23])
