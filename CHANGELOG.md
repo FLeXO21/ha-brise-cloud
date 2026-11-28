@@ -1,3 +1,15 @@
+# Changelog
+
+## v0.10.5 — C200 settings, filter life and dashboard VOC
+
+- Add read-only C200 entities for child lock, beeper and LED brightness.
+- Add remaining pre-filter and main-filter life sensors. Filter data is polled
+  separately, so a failed filter request leaves fan and air-quality updates
+  available. The filter query has been tested with simulated responses and
+  still needs confirmation on a physical C200.
+- Show the BRISE VOC level (0–3) next to PM2.5, temperature and humidity on
+  the bundled dashboard card.
+
 ## v0.10.4 – Live C200 power/mode readback
 
 - Decode the actual C200 operating mode (Off, Auto, Eco, Turbo, BRISE)
@@ -10,8 +22,6 @@
 - Dynamic `assumed_state`: false for fresh readback, true for fallback or
   a temporarily stale cloud response.
 - No new endpoints, credentials, or change to C200 control commands.
-
-# Changelog
 
 ## 0.10.3 — First public release
 
