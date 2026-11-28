@@ -24,7 +24,7 @@ from .const import (
 )
 from .coordinator import BriseCoordinator
 
-PLATFORMS = [Platform.SENSOR, Platform.FAN, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.FAN, Platform.BINARY_SENSOR, Platform.BUTTON]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:

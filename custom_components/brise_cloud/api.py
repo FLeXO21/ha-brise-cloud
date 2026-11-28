@@ -15,6 +15,7 @@ import aiohttp
 from yarl import URL
 
 from .const import DEFAULT_APP_ID, C200_IID, C200_VID, MODE_COMMANDS
+from .filter_life import filter_reset_parameters
 
 
 class BriseError(Exception):
@@ -253,6 +254,20 @@ class BriseClient:
             "F00002F092", command_device_id, handle_response=True,
         )
 
+    async def reset_filter(self, command_device_id: str, *, pre_filter: bool) -> None:
+        """Use current filter metadata for the Android integrated reset endpoint."""
+        status = await self.get_filter_status(command_device_id)
+        parameters = filter_reset_parameters(status, pre_filter=pre_filter)
+        if parameters is None:
+            raise BriseError("Geïnstalleerd filtertype of filterlevensduur ontbreekt")
+        endpoint = "reset_pre_filter_life" if pre_filter else "reset_main_filter_life"
+        response = await self._authenticated_request(
+            "POST", f"/spu2/ws/app/machine/{endpoint}",
+            {"deviceId": command_device_id, **parameters}, token_at=0,
+        )
+        if response.get("status") != "000.000" or response.get("result") is None:
+            raise BriseError("BRISE heeft de filterreset niet bevestigd")
+
     async def _send_c200_command(
         self, command: str, device_id: str | None, *, handle_response: bool = False,
     ) -> dict:
@@ -303,3 +318,8 @@ class BriseDeviceClient:
         if not self.command_device_id:
             raise BriseError("Geen bevestigde BRISE deviceId voor filterstatus")
         return await self.account.get_filter_status(self.command_device_id)
+
+    async def reset_filter(self, *, pre_filter: bool) -> None:
+        if not self.command_device_id:
+            raise BriseError("Geen bevestigde BRISE deviceId voor filterreset")
+        await self.account.reset_filter(self.command_device_id, pre_filter=pre_filter)

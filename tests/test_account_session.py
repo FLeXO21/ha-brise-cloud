@@ -163,3 +163,54 @@ async def test_filter_reads_use_verified_target_and_shared_account():
     assert (method, path) == ("POST", "/spu2/ws/app/machine/command")
     assert json.loads(params["cmd"]) == {"VID": "1011", "IID": "00", "CW": "02F1200102"}
     assert list(params) == ["waitRsp", "cmd", "accessToken", "deviceId"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("pre_filter", "endpoint", "expected"),
+    [
+        (True, "reset_pre_filter_life", {"filterType": 1, "filterPercent": 67}),
+        (False, "reset_main_filter_life", {"filterType": 2, "filterKind": 3, "filterPercent": 51}),
+    ],
+)
+async def test_filter_reset_uses_installed_filter_and_current_life(pre_filter, endpoint, expected):
+    api = load_isolated()
+    account = api.BriseClient(
+        object(), base_url="https://rsu-12.aethersi.com", account_id="a", password="dummy",
+    )
+    account.access_token = "fixture"
+    status = {
+        "status": "000.000",
+        "cmdRep": {"VID": "1011", "IID": "00", "CW": "01F00109F09200000000000000"},
+        "handleData": json.dumps({
+            "preFilterType": 1, "filterType": 2,
+            "filter1Life": 2, "filter1LifeDefault": 3,
+            "filter2Life": 509, "filter2LifeDefault": 1000,
+            "filter3Life": 501, "filter3LifeDefault": 1000,
+        }),
+    }
+    accepted = {"status": "000.000", "result": "fixture"}
+    account._request = AsyncMock(side_effect=[status, accepted, status, {"status": "000.000"}, {}])
+    account.get_detail_status = AsyncMock(return_value={
+        "deviceInfo": {"id": "record", "deviceKey": "key", "deviceId": "hardware"},
+    })
+    device = api.BriseDeviceClient(account, "record", "key")
+    with pytest.raises(api.BriseError, match="deviceId"):
+        await device.reset_filter(pre_filter=pre_filter)
+    account._request.assert_not_awaited()
+    await device.get_detail_status()
+
+    await device.reset_filter(pre_filter=pre_filter)
+    read, reset = account._request.await_args_list
+    assert read.args[1] == "/spu2/ws/app/machine/command"
+    assert read.args[2]["deviceId"] == "hardware"
+    assert reset.args == (
+        "POST", f"/spu2/ws/app/machine/{endpoint}",
+        {"accessToken": "fixture", "deviceId": "hardware", **expected},
+    )
+
+    with pytest.raises(api.BriseError, match="niet bevestigd"):
+        await device.reset_filter(pre_filter=pre_filter)
+    with pytest.raises(api.BriseError, match="filtertype"):
+        await device.reset_filter(pre_filter=pre_filter)
+    assert account._request.await_args.args[1] == "/spu2/ws/app/machine/command"

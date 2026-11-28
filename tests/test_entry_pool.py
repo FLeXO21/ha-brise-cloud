@@ -61,6 +61,7 @@ class Platform:
     SENSOR = "sensor"
     FAN = "fan"
     BINARY_SENSOR = "binary_sensor"
+    BUTTON = "button"
 
 
 def load_main():

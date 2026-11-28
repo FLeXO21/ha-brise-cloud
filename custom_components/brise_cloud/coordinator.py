@@ -38,7 +38,8 @@ class BriseCoordinator(DataUpdateCoordinator[dict]):
         self.mode_readback_stale = True
         self.last_on_mode = "Auto"
         self.last_selected_mode: str | None = None
-        self._mode_lock = asyncio.Lock()
+        self._command_lock = asyncio.Lock()
+        self.filters = BriseFilterCoordinator(hass, self)
 
     @property
     def detected_vid(self) -> str | None:
@@ -63,7 +64,7 @@ class BriseCoordinator(DataUpdateCoordinator[dict]):
         """
         if mode not in MODE_COMMANDS:
             raise HomeAssistantError(f"Ongeldige BRISE-modus: {mode}")
-        async with self._mode_lock:
+        async with self._command_lock:
             vid = self.detected_vid
             if vid != C200_VID:
                 raise HomeAssistantError(
@@ -89,6 +90,17 @@ class BriseCoordinator(DataUpdateCoordinator[dict]):
         # Preserve v0.8.1 behavior: refresh all air-quality sensors after a
         # successful command. Control state remains assumed after refresh.
         await self.async_request_refresh()
+
+    async def async_reset_filter(self, *, pre_filter: bool) -> None:
+        """Reset one filter, then refresh the reported filter life."""
+        async with self._command_lock:
+            if not self.c200_available or self.stale:
+                raise HomeAssistantError("C200-status niet beschikbaar voor filterreset")
+            try:
+                await self.client.reset_filter(pre_filter=pre_filter)
+            except BriseError as err:
+                raise HomeAssistantError(f"BRISE-filterreset mislukt: {err}") from err
+        await self.filters.async_request_refresh()
 
     async def _async_update_data(self) -> dict:
         try:

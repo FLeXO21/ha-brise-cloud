@@ -14,7 +14,6 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .air_quality import parse_c200_air_quality, parse_c200_settings
-from .coordinator import BriseFilterCoordinator
 from .entity import device_info
 
 
@@ -69,7 +68,7 @@ FILTER_SENSORS = (
 async def async_setup_entry(hass, entry, async_add_entities):
     entities = []
     for coordinator in entry.runtime_data.coordinators:
-        filters = BriseFilterCoordinator(hass, coordinator)
+        filters = coordinator.filters
         entities.extend((
             BriseCloudStatus(coordinator),
             *(BriseAirQualitySensor(coordinator, desc) for desc in AIR_QUALITY_SENSORS),

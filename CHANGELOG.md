@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.10.6 — C200 filter reset buttons
+
+- Add separate pre-filter and main-filter reset buttons on the C200 device page.
+- Read the installed filter data before a reset and refresh the reported filter
+  life after the cloud confirms it.
+- The Android app's integrated reset endpoints have offline test coverage.
+  Physical-device confirmation is pending. Firmware that requires the legacy
+  reset flow still needs the Android app.
+
 ## v0.10.5 — C200 settings, filter life and dashboard VOC
 
 - Add read-only C200 entities for child lock, beeper and LED brightness.

@@ -62,6 +62,8 @@ The `fan` supports turning the unit on or off and choosing Auto, Eco, Turbo or B
 
 Child lock, beeper and LED brightness are read from the regular C200 status poll. Filter life is read separately, at startup and every 30 minutes. The app-derived filter query has offline test coverage. If a filter reply or required value is missing, the affected filter sensor is unavailable.
 
+After replacing a filter, open the C200 device page in Home Assistant and use **Voorfilter resetten** (pre-filter) or **Hoofdfilter resetten** (main filter) under Configuration. The integration reads the installed filter type before sending the reset and refreshes the filter sensors after cloud confirmation. Firmware that requires the Android app's legacy reset flow still needs the BRISE app.
+
 ## Power and preset-mode readback
 
 The integration reads the **actual C200 power and mode** from the same

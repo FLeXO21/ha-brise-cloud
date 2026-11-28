@@ -186,6 +186,7 @@ async def test_filter_poll_is_independent_and_skips_unconfirmed_or_stale_devices
     device = mod.BriseCoordinator(object(), client, entry)
     filters = mod.BriseFilterCoordinator(object(), device)
     assert await filters._async_update_data() == mod.C200FilterLife(None, None)
+
     read_filters.assert_not_awaited()
 
     device.confirmed_vid = "1011"
@@ -200,3 +201,23 @@ async def test_filter_poll_is_independent_and_skips_unconfirmed_or_stale_devices
     assert await filters._async_update_data() == mod.C200FilterLife(67, 0)
     assert await filters._async_update_data() == mod.C200FilterLife(67, None)
     assert await filters._async_update_data() == mod.C200FilterLife(None, None)
+
+
+@pytest.mark.asyncio
+async def test_filter_reset_refreshes_only_after_acceptance():
+    mod, api = load_coordinator()
+    reset = AsyncMock(side_effect=[api.BriseError("offline"), None])
+    entry = types.SimpleNamespace(entry_id="e1", data={"device_id": "id"})
+    device = mod.BriseCoordinator(object(), types.SimpleNamespace(reset_filter=reset), entry)
+    device.filters.async_request_refresh = AsyncMock()
+    with pytest.raises(HomeAssistantError, match="C200-status"):
+        await device.async_reset_filter(pre_filter=True)
+    reset.assert_not_awaited()
+
+    device.confirmed_vid = "1011"
+    with pytest.raises(HomeAssistantError, match="mislukt"):
+        await device.async_reset_filter(pre_filter=True)
+    device.filters.async_request_refresh.assert_not_awaited()
+    await device.async_reset_filter(pre_filter=False)
+    reset.assert_awaited_with(pre_filter=False)
+    device.filters.async_request_refresh.assert_awaited_once()
