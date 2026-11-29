@@ -17,6 +17,9 @@ from yarl import URL
 from .const import DEFAULT_APP_ID, C200_IID, C200_VID, MODE_COMMANDS
 from .filter_life import filter_reset_parameters
 
+# BRISE Android 2.28.5 AdvancedSettingActivity.initData() and Q().
+C200_SETTING_COMMANDS = {"beep": "F17201", "led": "F17501"}
+
 
 class BriseError(Exception):
     """Error with no secrets in its message."""
@@ -254,6 +257,26 @@ class BriseClient:
             "F00002F092", command_device_id, handle_response=True,
         )
 
+    async def set_setting(self, command_device_id: str, setting: str, enabled: bool) -> None:
+        """Set one C200 setting and require the device's success ACK."""
+        command = C200_SETTING_COMMANDS[setting] + ("01" if enabled else "00")
+        response = await self._send_c200_command(command, command_device_id)
+        reply = response.get("cmdRep")
+        if (
+            response.get("status") != "000.000"
+            or not isinstance(reply, dict)
+            or str(reply.get("VID")) != C200_VID
+            or str(reply.get("IID")) != C200_IID
+        ):
+            raise BriseError("C200 heeft de wijziging niet bevestigd")
+        cw = reply.get("CW")
+        try:
+            frame = bytes.fromhex(cw) if isinstance(cw, str) else b""
+        except ValueError:
+            frame = b""
+        if frame[1:] != bytes.fromhex("F1010100"):
+            raise BriseError("C200 heeft de wijziging niet bevestigd")
+
     async def reset_filter(self, command_device_id: str, *, pre_filter: bool) -> None:
         """Use current filter metadata for the Android integrated reset endpoint."""
         status = await self.get_filter_status(command_device_id)
@@ -318,6 +341,11 @@ class BriseDeviceClient:
         if not self.command_device_id:
             raise BriseError("Geen bevestigde BRISE deviceId voor filterstatus")
         return await self.account.get_filter_status(self.command_device_id)
+
+    async def set_setting(self, setting: str, enabled: bool) -> None:
+        if not self.command_device_id:
+            raise BriseError("Geen bevestigde BRISE deviceId voor instelling")
+        await self.account.set_setting(self.command_device_id, setting, enabled)
 
     async def reset_filter(self, *, pre_filter: bool) -> None:
         if not self.command_device_id:

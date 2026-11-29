@@ -221,3 +221,30 @@ async def test_filter_reset_refreshes_only_after_acceptance():
     await device.async_reset_filter(pre_filter=False)
     reset.assert_awaited_with(pre_filter=False)
     device.filters.async_request_refresh.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_setting_write_requires_fresh_readback_and_refreshes_after_ack():
+    mod, api = load_coordinator()
+    set_setting = AsyncMock(side_effect=[api.BriseError("refused"), None])
+    entry = types.SimpleNamespace(entry_id="e1", data={"device_id": "id"})
+    device = mod.BriseCoordinator(object(), types.SimpleNamespace(set_setting=set_setting), entry)
+    device.async_request_refresh = AsyncMock()
+    device.confirmed_vid = "1011"
+    with pytest.raises(HomeAssistantError, match="uitgelezen"):
+        await device.async_set_setting("led", False)
+    device.data = {
+        "cmdRep": {"VID": "1011", "IID": "00", "CW":
+                   "0AF00125F0F20000069B489969000015300000000000000200080D1217061A00010E0E0E0E00041814"},
+    }
+    device.stale = True
+    with pytest.raises(HomeAssistantError, match="uitgelezen"):
+        await device.async_set_setting("led", False)
+    set_setting.assert_not_awaited()
+    device.stale = False
+    with pytest.raises(HomeAssistantError, match="mislukt"):
+        await device.async_set_setting("led", False)
+    device.async_request_refresh.assert_not_awaited()
+    await device.async_set_setting("led", False)
+    set_setting.assert_awaited_with("led", False)
+    device.async_request_refresh.assert_awaited_once()

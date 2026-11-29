@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.7 — C200 beeper and LED switches
+
+- Turn the beeper and LED lights on or off from the C200 device page.
+- Read the switch state from the normal C200 status poll and refresh it after
+  the device acknowledges a command. Existing sensor entities retain their IDs.
+- The commands are based on the Android app and tested with simulated
+  responses. Physical-device confirmation is pending.
+
 ## v0.10.6 — C200 filter reset buttons
 
 - Add separate pre-filter and main-filter reset buttons on the C200 device page.

@@ -12,7 +12,7 @@ An unofficial Home Assistant integration for the **BRISE C200 AirCleaner**, feat
 - Shared cloud authentication session per account.
 - Power control and four presets: **Auto**, **Eco**, **Turbo** and **BRISE**.
 - PM2.5, temperature, humidity, VOC level and BRISE air-quality level sensors.
-- Read-only child lock, beeper and LED brightness entities, plus pre-filter and main-filter life when the cloud supplies it.
+- Beeper and LED switches, child lock and brightness sensors, and filter life when the cloud supplies it.
 - Real power and preset-mode readback from the C200 status response (every 60 seconds), including changes from the official app.
 - Session renewal and recovery from short interruptions.
 - A built-in Lovelace card, with no additional custom-card dependency.
@@ -61,6 +61,8 @@ For each linked C200, the integration creates a `fan` entity named **AirCleaner*
 The `fan` supports turning the unit on or off and choosing Auto, Eco, Turbo or BRISE presets. The dashboard card provides the same controls and shows the main sensor measurements.
 
 Child lock, beeper and LED brightness are read from the regular C200 status poll. Filter life is read separately, at startup and every 30 minutes. The app-derived filter query has offline test coverage. If a filter reply or required value is missing, the affected filter sensor is unavailable.
+
+Open the C200 device page in Home Assistant and use **Pieptoon** (beeper) and **Ledverlichting** (LEDs) under Configuration to turn them on or off. The switches refresh from the reported device state after a confirmed command. The existing brightness sensor continues to display the configured percentage.
 
 After replacing a filter, open the C200 device page in Home Assistant and use **Voorfilter resetten** (pre-filter) or **Hoofdfilter resetten** (main filter) under Configuration. The integration reads the installed filter type before sending the reset and refreshes the filter sensors after cloud confirmation. Firmware that requires the Android app's legacy reset flow still needs the BRISE app.
 

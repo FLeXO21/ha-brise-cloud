@@ -105,6 +105,7 @@ class C200Settings:
     child_lock: bool
     beep: bool
     led_brightness: int | None
+    led: bool | None
 
 
 def parse_c200_settings(response: dict[str, Any] | None) -> C200Settings | None:
@@ -113,10 +114,13 @@ def parse_c200_settings(response: dict[str, Any] | None) -> C200Settings | None:
     if payload is None:
         return None
     flags, brightness = payload[39:41]
+    # MyApp$c.Z() maps bits 4–5 to Normal, Dark, Off, or Unknown.
+    led_mode = (flags >> 4) & 0x03
     return C200Settings(
         child_lock=bool(flags & 0x02),
         beep=bool(flags & 0x04),
         led_brightness=brightness if brightness <= 100 else None,
+        led=led_mode < 2 if led_mode < 3 else None,
     )
 
 

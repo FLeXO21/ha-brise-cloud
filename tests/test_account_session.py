@@ -214,3 +214,44 @@ async def test_filter_reset_uses_installed_filter_and_current_life(pre_filter, e
     with pytest.raises(api.BriseError, match="filtertype"):
         await device.reset_filter(pre_filter=pre_filter)
     assert account._request.await_args.args[1] == "/spu2/ws/app/machine/command"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("setting", "enabled", "suffix"),
+    [
+        ("beep", False, "F1720100"),
+        ("beep", True, "F1720101"),
+        ("led", False, "F1750100"),
+        ("led", True, "F1750101"),
+    ],
+)
+async def test_setting_commands_require_verified_device_and_success_ack(setting, enabled, suffix):
+    api = load_isolated()
+    account = api.BriseClient(
+        object(), base_url="https://rsu-12.aethersi.com", account_id="a", password="dummy",
+    )
+    account.access_token = "fixture"
+    accepted = {"status": "000.000", "cmdRep": {"VID": "1011", "IID": "00", "CW": "01F1010100"}}
+    refused = {**accepted, "cmdRep": {**accepted["cmdRep"], "CW": "02F10101FE"}}
+    account._request = AsyncMock(side_effect=[accepted, refused, {"status": "000.000"}])
+    account.get_detail_status = AsyncMock(return_value={
+        "deviceInfo": {"id": "record", "deviceKey": "key", "deviceId": "hardware"},
+    })
+    device = api.BriseDeviceClient(account, "record", "key")
+    with pytest.raises(api.BriseError, match="deviceId"):
+        await device.set_setting(setting, enabled)
+    account._request.assert_not_awaited()
+    await device.get_detail_status()
+
+    await device.set_setting(setting, enabled)
+    method, path, parameters = account._request.await_args.args
+    assert (method, path) == ("POST", "/spu2/ws/app/machine/command")
+    assert json.loads(parameters["cmd"]) == {"VID": "1011", "IID": "00", "CW": "01" + suffix}
+    assert {key: value for key, value in parameters.items() if key != "cmd"} == {
+        "waitRsp": "1", "accessToken": "fixture", "deviceId": "hardware",
+    }
+    with pytest.raises(api.BriseError, match="niet bevestigd"):
+        await device.set_setting(setting, enabled)
+    with pytest.raises(api.BriseError, match="niet bevestigd"):
+        await device.set_setting(setting, enabled)

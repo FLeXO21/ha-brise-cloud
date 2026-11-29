@@ -46,12 +46,20 @@ def test_bad_status_never_claims_off():
 
 
 def test_settings_decode_capture_and_independent_flags():
-    assert mod.parse_c200_settings(status()) == mod.C200Settings(False, False, 20)
+    assert mod.parse_c200_settings(status()) == mod.C200Settings(False, False, 20, True)
     frame = bytearray.fromhex(CAPTURE)
     frame[39:41] = bytes((0x02, 0))
-    assert mod.parse_c200_settings(status(frame.hex())) == mod.C200Settings(True, False, 0)
+    assert mod.parse_c200_settings(status(frame.hex())) == mod.C200Settings(True, False, 0, True)
     frame[39:41] = bytes((0x04, 255))
-    assert mod.parse_c200_settings(status(frame.hex())) == mod.C200Settings(False, True, None)
+    assert mod.parse_c200_settings(status(frame.hex())) == mod.C200Settings(False, True, None, True)
+
+
+def test_led_off_and_unknown_are_independent_of_saved_brightness():
+    frame = bytearray.fromhex(CAPTURE)
+    frame[39] = 0x20
+    assert mod.parse_c200_settings(status(frame.hex())) == mod.C200Settings(False, False, 20, False)
+    frame[39] = 0x30
+    assert mod.parse_c200_settings(status(frame.hex())) == mod.C200Settings(False, False, 20, None)
 
 
 def test_settings_require_complete_c200_reply():

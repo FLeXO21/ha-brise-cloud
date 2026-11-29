@@ -12,7 +12,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import BriseAuthError, BriseDeviceClient, BriseError
-from .air_quality import parse_c200_power_mode
+from .air_quality import parse_c200_power_mode, parse_c200_settings
 from .const import C200_VID, DEFAULT_POLL, MODE_COMMANDS, NAME
 from .filter_life import C200FilterLife, parse_c200_filter_life
 
@@ -101,6 +101,18 @@ class BriseCoordinator(DataUpdateCoordinator[dict]):
             except BriseError as err:
                 raise HomeAssistantError(f"BRISE-filterreset mislukt: {err}") from err
         await self.filters.async_request_refresh()
+
+    async def async_set_setting(self, setting: str, enabled: bool) -> None:
+        """Serialize settings with other writes and refresh reported state."""
+        async with self._command_lock:
+            settings = parse_c200_settings(self.data)
+            if not self.c200_available or self.stale or getattr(settings, setting, None) is None:
+                raise HomeAssistantError("C200-instelling kan niet worden uitgelezen")
+            try:
+                await self.client.set_setting(setting, enabled)
+            except BriseError as err:
+                raise HomeAssistantError(f"BRISE-instelling wijzigen mislukt: {err}") from err
+        await self.async_request_refresh()
 
     async def _async_update_data(self) -> dict:
         try:
